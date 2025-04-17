@@ -7,3 +7,5 @@ pandas==1.5.3
 openpyxl==3.0.10
 regex==2023.12.25
 python-multipart==0.0.6
+python-dotenv==1.0.1
+gunicorn==20.1.0
