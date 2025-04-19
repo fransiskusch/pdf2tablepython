@@ -1,6 +1,11 @@
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request, HTTPException, UploadFile, File
 from dotenv import load_dotenv
 import os
+import pandas as pd
+
+# Import services
+from services.pdf_reader import read_pdf
+from services.transformer import transform_dataframe
 
 # Load .env kalau jalan lokal
 load_dotenv()
@@ -10,27 +15,43 @@ API_KEY = os.getenv("API_KEY")
 
 app = FastAPI()
 
-# Middleware untuk verifikasi API Key di setiap request
+# Middleware untuk verifikasi API Key
 @app.middleware("http")
 async def verify_api_key(request: Request, call_next):
-    # Ambil API Key dari header request
     request_api_key = request.headers.get("X-API-Key")
     
-    # Kalau tidak ada API Key atau salah
     if not request_api_key or request_api_key != API_KEY:
         raise HTTPException(status_code=401, detail="Invalid or missing API Key")
     
-    # Kalau valid, lanjutkan request
     response = await call_next(request)
     return response
 
-# Contoh endpoint
+# Endpoint home
 @app.get("/")
 async def home():
     return {"message": "Hello! You have accessed a protected API."}
 
-# Contoh endpoint lain (optional)
+# Endpoint upload dan proses PDF
 @app.post("/process-pdf/")
-async def process_pdf():
-    # Nanti di sini kamu panggil service buat baca/olah PDF
-    return {"message": "PDF processing started."}
+async def process_pdf(file: UploadFile = File(...)):
+    try:
+        # Save uploaded file temporarily with fixed name
+        temp_path = "uploaded_file.pdf"
+        with open(temp_path, "wb") as buffer:
+            buffer.write(await file.read())
+        
+        # Read and transform the data
+        df = read_pdf(temp_path)
+        transformed_df = transform_dataframe(df)
+
+        # Hapus file temporary setelah diproses
+        os.remove(temp_path)
+
+        # Return hasil
+        return {"result": transformed_df.to_dict(orient="records")}
+
+    except Exception as e:
+        # Kalau ada error, pastikan file temporary dihapus
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+        raise HTTPException(status_code=500, detail=str(e))
