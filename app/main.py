@@ -3,12 +3,9 @@ from dotenv import load_dotenv
 import os
 import pandas as pd
 
-# Import services
-from services.pdf_reader import read_pdf
-from services.transformer import transform_dataframe
-
-# Load .env kalau jalan lokal
-load_dotenv()
+# Cek environment, kalau bukan di production, load .env
+if os.getenv("ENVIRONMENT") != "production":
+    load_dotenv()
 
 # Ambil API_KEY dari environment variables
 API_KEY = os.getenv("API_KEY")
@@ -35,23 +32,32 @@ async def home():
 @app.post("/process-pdf/")
 async def process_pdf(file: UploadFile = File(...)):
     try:
-        # Save uploaded file temporarily with fixed name
+        # Save uploaded file temporarily
         temp_path = "uploaded_file.pdf"
         with open(temp_path, "wb") as buffer:
             buffer.write(await file.read())
         
         # Read and transform the data
+        from services.pdf_reader import read_pdf
+        from services.transformer import transform_dataframe
         df = read_pdf(temp_path)
         transformed_df = transform_dataframe(df)
 
-        # Hapus file temporary setelah diproses
+        # Clean up
         os.remove(temp_path)
 
-        # Return hasil
+        # Return result
         return {"result": transformed_df.to_dict(orient="records")}
 
     except Exception as e:
-        # Kalau ada error, pastikan file temporary dihapus
+        # Clean up in case of error
         if os.path.exists(temp_path):
             os.remove(temp_path)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# Untuk lokal development
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.getenv("PORT", 8000))  # default ke 8000 kalau tidak ada PORT
+    uvicorn.run("app.main:app", host="0.0.0.0", port=port, reload=True)
